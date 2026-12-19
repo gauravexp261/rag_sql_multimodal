@@ -55,7 +55,7 @@ def answer(question, role, retrievers, collection=None):
         all_docs,
         key=lambda d: d.metadata.get("relevance_score", 0),
         reverse=True,
-    )[:3]
+    )[:5]
 
     if not all_docs:
         return {
@@ -132,8 +132,8 @@ def ask_medibot(question, role, retrievers, collection=None):
 
 # ---- change these two to test ----
 ROLE = "admin"
-COLLECTION = None          # or "nursing", "billing", ...
-QUESTION = "Where is parking allocated for each grade of staff?"
+COLLECTION = 'clinical'          # or "nursing", "billing", ...
+QUESTION = "how many claims are there "
 
 if __name__ == "__main__":
     try:

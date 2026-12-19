@@ -20,11 +20,15 @@ def tokenize(text: str) -> list[str]:
 
 
 def collections_to_search(role, collection=None):
-    """Role decides what is allowed. A collection can only narrow that list."""
+    """Role decides what is allowed. A choice can only narrow that list."""
     allowed = ROLE_COLLECTIONS.get(role, [])
     if collection is None:
         return list(allowed)
-    return [collection] if collection in allowed else []
+
+    wanted = [collection] if isinstance(collection, str) else list(collection)
+    if not wanted or any(c not in allowed for c in wanted):
+        return []          # any disallowed pick denies the whole request
+    return wanted
 
 
 def build_retrievers(names):

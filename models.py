@@ -24,6 +24,9 @@ unstructured_tesseract.tesseract_cmd = (
  
 # --- Ollama models (make sure all 3 are pulled: `ollama pull <name>`) ---
 embeddings = OllamaEmbeddings(model="embeddinggemma")      # text -> vector
-llm = ChatOllama(model="gemma4:latest", temperature=0)     # writes the answer
+llm = ChatOllama(model="gemma4:latest",
+    num_predict=-1,     # no output cap (a small value like 256 or 512 cuts answers off)
+    num_ctx=8192,       # context window
+    temperature=0)     # writes the answer
 vlm = ChatOllama(model="qwen2.5vl:7b", temperature=0)      # describes images
  

@@ -15,7 +15,7 @@ FOLDER_TO_COLLECTION = {
 }
 
 ALL_ROLES = ["doctor", "nurse", "billing_executive", "technician", "admin"]
-
+SQL = "sql"
 # collection -> roles allowed to read it
 COLLECTION_ACCESS = {
     "general": ["doctor", "nurse", "billing_executive", "technician", "admin"],
@@ -23,13 +23,16 @@ COLLECTION_ACCESS = {
     "nursing": ["nurse", "doctor", "admin"],
     "billing": ["billing_executive", "admin"],
     "equipment": ["technician", "admin"],
+    "sql": ["billing_executive", "admin"], 
 }
 
 # role -> collections it can search (derived, matches the roles table)
 ROLE_COLLECTIONS = {
-    role: [c for c, roles in COLLECTION_ACCESS.items() if role in roles]
-    for role in ALL_ROLES
+    role: [c for c, roles in COLLECTION_ACCESS.items() if role in roles and c != SQL]
+    for role in {r for roles in COLLECTION_ACCESS.values() for r in roles}
 }
+
+SQL_ALLOWED_ROLES = COLLECTION_ACCESS[SQL]
 
 SUPPORTED_EXTENSIONS = {".pdf", ".md"}
 

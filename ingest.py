@@ -16,7 +16,7 @@ from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
 
-from config import COLLECTION_ACCESS, FOLDER_TO_COLLECTION, SUPPORTED_EXTENSIONS
+from config import COLLECTION_ACCESS, FOLDER_TO_COLLECTION, SUPPORTED_EXTENSIONS, SQL, SQL_ALLOWED_ROLES
 from loaders import *
 from models import *
 from page_builder import *
@@ -123,6 +123,8 @@ def store_in_qdrant(docs_by_collection):
     client = QdrantClient(path="./Qdrant_db")
 
     for name, docs in docs_by_collection.items():
+        if name == SQL:
+            continue
         if not docs:
             print(f"skip {name}: no documents")
             continue

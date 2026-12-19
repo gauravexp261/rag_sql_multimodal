@@ -1,59 +1,16 @@
-"""STEP 2 - ask questions (fast, run as many times as you want).
+"""Ask questions. The chosen collection decides the source:
+a document collection (PDFs), "sql" (database), or None -> "I don't know".
 
 Run:  uv run python ask.py
 """
-import pickle
-import re
-
-from langchain_community.document_compressors import FlashrankRerank
-from langchain_community.retrievers import BM25Retriever
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_qdrant import QdrantVectorStore
-from qdrant_client import QdrantClient
 
-from config import ROLE_COLLECTIONS, SQL_ALLOWED_ROLES
-from custom_contextual_compression import CustomContextualCompressionRetriever
-from hybrid import MyEnsembleRetriever
-from models import embeddings, llm
-from sql_rag import sql_rag_chain, needs_sql, CANT_ANSWER
+from config import COLLECTION_ACCESS, SQL, SQL_ALLOWED_ROLES
+from models import llm
+from retrievers import build_retrievers, collections_to_search, close_client
+from sql_rag import sql_rag_chain
 
-client = QdrantClient(path="./Qdrant_db")   # match your real folder name (it shows as Qdrant_db)
-
-
-def tokenize(text: str) -> list[str]:
-    return re.findall(r"\w+", text.lower())
-
-
-def build_retrievers():
-    """One search engine per collection: Qdrant + BM25 -> hybrid -> reranker."""
-    with open("docs_by_collection.pkl", "rb") as f:
-        docs_by_collection = pickle.load(f)
-
-    compressor = FlashrankRerank(model="ms-marco-MiniLM-L-12-v2", top_n=5)
-    retrievers = {}
-
-    for name, docs in docs_by_collection.items():
-        if not docs:
-            print(f"skipping {name}: no documents")
-            continue
-
-        store = QdrantVectorStore(client=client, collection_name=name, embedding=embeddings)
-        qdrant_retriever = store.as_retriever(search_type="similarity", search_kwargs={"k": 10})
-        bm25_retriever = BM25Retriever.from_documents(docs, k=10, preprocess_func=tokenize)
-
-        hybrid = MyEnsembleRetriever(
-            retrievers=[qdrant_retriever, bm25_retriever],
-            weights=[0.8, 0.2],
-            rrf_k=60,
-            top_n=10,
-        )
-        retrievers[name] = CustomContextualCompressionRetriever(
-            base_retriever=hybrid,
-            base_compressor=compressor,
-        )
-        print(f"retriever ready: {name}")
-    return retrievers
-
+TOP_K_CHUNKS = 5
 
 PROMPT = ChatPromptTemplate.from_template("""
 Answer the question using ONLY the information provided in the context.
@@ -80,123 +37,104 @@ Detailed answer:
 """)
 
 
+def available_collections(role: str) -> list[str]:
+    """Everything this role may pick, including 'sql' if allowed."""
+    return [c for c, roles in COLLECTION_ACCESS.items() if role in roles]
+
+
+def _reply(answer_text, sources=None, kind="hybrid_rag"):
+    """One shape for every return value."""
+    return {"answer": answer_text, "sources": sources or [], "retrieval_type": kind}
+
+
 # ---------- document RAG ----------
-def answer(question, role, retrievers, collection=None):
-    allowed = ROLE_COLLECTIONS.get(role, [])
+def answer(question, role, retrievers, collection):
+    names = collections_to_search(role, collection)
+    if not names:
+        return _reply("You don't have access to that collection.", kind="blocked")
 
-    if collection is not None:
-        if collection not in allowed:
-            return {
-                "answer": "You don't have access to that collection.",
-                "sources": [],
-            }
-        allowed = [collection]          # narrow, never widen
+    print(f"Role '{role}' will search: {names}")
 
-    print(f"Role '{role}' will search: {allowed}")
-    
     all_docs = []
-    for name in allowed:
+    for name in names:
         if name in retrievers:
             all_docs.extend(retrievers[name].invoke(question))
-    # RBAC filter: keep only chunks whose metadata allows this role
-    all_docs = [d for d in all_docs if role in d.metadata.get("access_roles", [])]
 
+    # second safety layer: chunk-level access
+    all_docs = [d for d in all_docs if role in d.metadata.get("access_roles", [])]
     all_docs = sorted(
         all_docs,
         key=lambda d: d.metadata.get("relevance_score", 0),
         reverse=True,
-    )[:3]
+    )[:TOP_K_CHUNKS]
 
     if not all_docs:
-        return {
-            "answer": "I couldn't find anything relevant in the documents you have access to.",
-            "sources": [],
-        }
+        return _reply("I couldn't find anything relevant in the documents you have access to.")
 
     context = "\n\n".join(
-        f"[{doc.metadata.get('source_document')}, "
-        f"p. {doc.metadata.get('page_number', '-')}]\n{doc.page_content}"
-        for doc in all_docs
+        f"[{d.metadata.get('source_document')}, p. {d.metadata.get('page_number', '-')}]\n"
+        f"{d.page_content}"
+        for d in all_docs
     )
 
     response = (PROMPT | llm).invoke({"context": context, "question": question})
 
     sources = [
         {
-            "source_document": doc.metadata.get("source_document"),
-            "section_title": doc.metadata.get("section_title"),
-            "collection": doc.metadata.get("collection"),
-            "chunk_type": doc.metadata.get("chunk_type"),
-            "page_number": doc.metadata.get("page_number"),
-            "preview": doc.page_content.replace("\n", " "),
+            "source_document": d.metadata.get("source_document"),
+            "section_title": d.metadata.get("section_title"),
+            "collection": d.metadata.get("collection"),
+            "chunk_type": d.metadata.get("chunk_type"),
+            "page_number": d.metadata.get("page_number"),
+            "preview": d.page_content.replace("\n", " "),
         }
-        for doc in all_docs
+        for d in all_docs
     ]
-    return {"answer": response.content, "sources": sources}
-
-
-# ---------- router: SQL database or document PDFs ----------
-def route_question(question: str, role: str) -> str:
-    """Return 'sql', 'sql_denied' or 'docs'."""
-    if not needs_sql(question):
-        return "docs"
-    if role in SQL_ALLOWED_ROLES:
-        return "sql"
-    return "sql_denied"
+    return _reply(response.content, sources)
 
 
 # ---------- one function for everything ----------
-def ask_medibot(question, role, retrievers, collection=None):
-    route = route_question(question, role)
-    print(f"-> route: {route}")
+def ask_medibot(question, role, retrievers, collections=None):
+    if isinstance(collections, str):
+        collections = [collections]
+    if not collections:
+        return _reply("I don't know", kind="blocked")
 
-    # Route 1: about database records, but this role can't use SQL
-    if route == "sql_denied":
-        return {
-            "answer": f"Sorry, your role ({role}) doesn't have access to the database.",
-            "sources": [],
-            "retrieval_type": "blocked",
-        }
+    denied = [c for c in collections if c not in available_collections(role)]
+    if denied:
+        return _reply(f"Sorry, your role ({role}) doesn't have access to {denied}.",
+                      kind="blocked")
 
-    # Route 2: SQL database
-    if route == "sql":
+    # the database can't be mixed with documents
+    if SQL in collections:
+        if len(collections) > 1:
+            return _reply("Pick either the SQL database or document collections, not both.",
+                          kind="blocked")
         result = sql_rag_chain(question)
-        if result["answer"] != CANT_ANSWER:
-            return {
-                "answer": result["answer"],
-                "sources": [{"source_document": "SQL database",
-                             "sql_query": result["sql"]}],
-                "retrieval_type": "sql_rag",
-            }
-        print("-> SQL could not answer, falling back to document RAG")
+        return _reply(result["answer"],
+                      [{"source_document": "SQL database", "sql_query": result["sql"]}],
+                      kind="sql_rag")
 
-    # Route 3: PDFs / documents (collection filtering happens inside answer())
-    print("-> using document RAG")
-    result = answer(question, role, retrievers, collection)
-    return {
-        "answer": result["answer"],
-        "sources": result["sources"],
-        "retrieval_type": "hybrid_rag",
-    }
+    return answer(question, role, retrievers, collections)
 
 
-# ---- change these two to test ----
-ROLE = "nurse"
-QUESTION = "Where is parking allocated for each grade of staff?"
+# ---- change these to test ----
+ROLE = "admin"
+COLLECTION = None        # None -> "I don't know", a collection name, or "sql"
+QUESTION = "tell me leave policy"
 
 if __name__ == "__main__":
     try:
-        retrievers = build_retrievers()
-        response = ask_medibot(QUESTION, ROLE, retrievers,'equipment')
+        if COLLECTION is None or COLLECTION == SQL:
+            retrievers = {}
+        else:
+            retrievers = build_retrievers(collections_to_search(ROLE, COLLECTION))
+        response = ask_medibot(QUESTION, ROLE, retrievers, COLLECTION)
 
         print("\nAnswer:")
         print(response["answer"])
-
-        print("\nRetrieval Type:")
-        print(response["retrieval_type"])
-
         print("\nSources:")
-        for source in response["sources"]:
-            print(source)
+        for s in response["sources"]:
+            print(s)
     finally:
-        client.close()
+        close_client()
