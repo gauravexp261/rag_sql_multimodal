@@ -1,0 +1,67 @@
+[project]
+name = "medibot"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "gauravexp261", email = "malik.gaurav26051995@gmail.com" }
+]
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "beautifulsoup4>=4.14.3",
+  "ipykernel>=7.1.0",
+  "jq>=1.11.0",
+  "langchain>=1.2.7",
+  "langchain-community>=0.4.1",
+  "lxml>=6.0.2",
+  "onnxruntime>=1.32.0",
+  "pdfminer-six>=20251230",
+  "pdfplumber>=0.11.9",
+  "pypdf>=6.6.2",
+  "pytesseract>=0.3.13",
+  "rapidocr>=3.10.0",
+  "rapidocr-onnxruntime>=1.4.4",
+  "pytesseract>=0.3.13",
+  "python-dotenv>=1.2.2",
+  "torch>=2.12.0",
+  "torchvision>=0.27.0",
+  "unstructured[local-inference,pdf]>=0.22.28",
+  "langchain-unstructured>=1.0.1",
+  "unstructured-client>=0.47.0",
+  "python-magic>=0.4.27",
+  "unstructured-inference>=1.6.19",
+  "ipykernel>=7.2.0",
+  "langchain>=1.2.9",
+  "langchain-core>=1.2.9",
+  "langchain-experimental>=0.4.1",
+  "langchain-openai>=1.1.7",
+  "langchain-text-splitters>=1.1.0",
+  "python-dotenv>=1.2.1",
+  "termcolor>=3.3.0",
+  "tiktoken>=0.12.0",
+  "ollama>=0.6.1",
+  "langchain-ollama>=1.0.1",
+  "langchain-chroma>=1.1.0",
+  "rank-bm25>=0.2.2",
+  "lark>=1.3.1",
+  "langchain-cohere>=0.5.1",
+  "flashrank>=0.2.10",
+  "langchain-docling>=3.0.0",
+  "docling-slim[format-pdf-docling]>=2.156.0",
+  "docling-parse>=7.28.0",
+  "docling-ibm-models>=4.0.5",
+  "langgraph>=1.2.25",
+  "tavily-python>=0.8.5",
+  "guardrails-ai>=0.11.0",
+  "guardrails-ai-regex-match>=0.1.0",
+  "langchain-qdrant>=1.2.0",
+  "qdrant-client>=1.15.1",
+  "pywin32>=312",
+]
+
+[project.scripts]
+medibot = "medibot:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
