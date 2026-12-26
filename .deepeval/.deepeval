@@ -1,0 +1,1 @@
+{"eval_mode": "llm", "USE_LOCAL_EMBEDDINGS": "YES", "LOCAL_EMBEDDING_BASE_URL": "http://localhost:11434/", "LOCAL_EMBEDDING_MODEL_NAME": "embeddinggemma"}

@@ -9,16 +9,33 @@ def get_title_height(el):
 
     return max(y_values) - min(y_values)
 
-def classify_heading(el):
+# def classify_heading(el):
 
+#     height = get_title_height(el)
+
+#     if height >= 65:
+#         return "parent"
+
+#     return "child"
+
+def classify_heading(el, source_document):
+
+    if source_document.lower().endswith(".md"):
+
+        depth = el.metadata.get("category_depth", 0)
+
+        if depth == 0:
+            return "parent"
+
+        return "child"
+
+    # PDF heading classification
     height = get_title_height(el)
 
     if height >= 65:
         return "parent"
 
     return "child"
-
-
 
 
 
@@ -105,7 +122,7 @@ def elements_to_section_documents(
 
                 title = title_el.page_content.strip()
 
-                heading_level = classify_heading(title_el)
+                heading_level = classify_heading( title_el,source_document)
 
                 if heading_level == "parent":
 
